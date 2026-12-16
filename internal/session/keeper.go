@@ -19,7 +19,7 @@ const KeepAlive = 24 * time.Hour
 // is nowhere to save a new pair.
 type Keeper struct {
 	Source *Source
-	Renew  func(ctx context.Context, cookie, workspaceURL string) (token, newCookie string, err error)
+	Renew  func(ctx context.Context, cookie, uc, workspaceURL string) (token, newCookie string, err error)
 	Check  func(context.Context, Session) (Identity, error)
 	Now    func() time.Time // empty means time.Now
 	After  func()           // called after a new pair is saved, e.g. to drop a cached client
@@ -66,7 +66,7 @@ func (k *Keeper) Refresh(ctx context.Context, rejectedToken string) bool {
 }
 
 func (k *Keeper) refreshLocked(ctx context.Context, sess Session) bool {
-	token, cookie, err := k.Renew(ctx, sess.Cookie, sess.URL)
+	token, cookie, err := k.Renew(ctx, sess.Cookie, sess.UC, sess.URL)
 	if err != nil {
 		return false
 	}

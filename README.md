@@ -41,13 +41,20 @@ No environment variables are needed.
 
 ## Connect Slack
 
-Ask your agent to connect Slack. It calls `slack_session_setup`, which opens a small page in your browser. Paste two things there and press Save:
+Ask your agent to connect Slack. It calls `slack_session_setup`, which opens a small page in your browser. Paste what it asks for and press Save:
 
 1. Open your workspace at https://app.slack.com and open DevTools (`⌥⌘I` or `F12`).
 2. Token: in the Console, run
    `Object.values(JSON.parse(localStorage.localConfig_v2).teams).map(t => t.name + ": " + t.token).join("\n")`
    and copy the `xoxc-…` value for your workspace.
 3. Cookie: Application (Firefox: Storage) → Cookies → `https://app.slack.com` → copy the value of `d` (`xoxd-…`).
+4. `uc` cookie, if the same list has one (its value also starts with `xoxd-`): paste it in the third box. It is optional, and sent with `d` when given.
+
+Each box has a show/hide button so you can check what you pasted.
+
+### If Slack answers `dbsc_cookie_invalid`
+
+Chrome and Edge now lock a Slack session cookie to the device it was made on (Device Bound Session Credentials, default for sessions made after 16 November 2026), so a copied `d` cookie alone is refused. In order, try: the `uc` cookie above; or sign in to Slack in Firefox or Safari, which don't bind cookies this way, and copy `d` from there; or sign in to the Slack desktop app and copy its `d` cookie. The setup page says the same when Slack refuses the pair for this reason.
 
 The page checks the pair with Slack, saves it and says "Connected to *your workspace*, you can close this". It listens on 127.0.0.1 only, behind a one-time key in its address, and closes after saving or after 10 minutes.
 
@@ -57,7 +64,7 @@ The page checks the pair with Slack, saves it and says "Connected to *your works
 
 `~/.config/slack-session-mcp/session.json`, file mode 0600 in a 0700 folder, on every platform (not the macOS Keychain). It is never logged or shown in tool output. Delete the file to disconnect.
 
-`SLACK_TOKEN` and `SLACK_COOKIE`, when both are set, are used instead of the saved session.
+`SLACK_TOKEN` and `SLACK_COOKIE`, when both are set, are used instead of the saved session; `SLACK_UC` optionally adds the `uc` cookie.
 
 ## Build and test
 

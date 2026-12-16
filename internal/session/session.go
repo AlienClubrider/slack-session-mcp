@@ -21,6 +21,11 @@ import (
 type Session struct {
 	Token  string `json:"token"`
 	Cookie string `json:"cookie"`
+	// UC is the optional second Slack session cookie (named uc), whose value
+	// also starts with xoxd-. Some browsers that lock the d cookie to the
+	// device (DBSC) still carry a usable uc cookie; when set it is sent
+	// alongside d, exactly as the web client sends both.
+	UC     string `json:"uc,omitempty"`
 	Team   string `json:"team,omitempty"`
 	TeamID string `json:"team_id,omitempty"`
 	User   string `json:"user,omitempty"`
@@ -38,10 +43,29 @@ var ErrExpired = errors.New("the Slack session expired")
 // Normalize trims what a user pastes: spaces, quotes, and a "d=" prefix or
 // trailing ";" on the cookie.
 func Normalize(token, cookie string) (string, string) {
-	clean := func(s string) string { return strings.Trim(strings.TrimSpace(s), `"'`) }
-	token, cookie = clean(token), clean(cookie)
-	cookie = strings.TrimSuffix(strings.TrimPrefix(cookie, "d="), ";")
-	return token, cookie
+	return clean(token), cleanCookie(cookie)
+}
+
+// NormalizeUC trims a pasted uc cookie the same way, including a "uc=" prefix.
+func NormalizeUC(uc string) string { return cleanCookie(uc) }
+
+func clean(s string) string { return strings.Trim(strings.TrimSpace(s), `"'`) }
+
+func cleanCookie(s string) string {
+	s = clean(s)
+	s = strings.TrimPrefix(s, "d=")
+	s = strings.TrimPrefix(s, "uc=")
+	return strings.TrimSuffix(s, ";")
+}
+
+// CookieHeader builds the Cookie header value Slack expects: d on its own, or
+// d plus uc when a uc cookie is given, matching what the browser sends.
+func CookieHeader(d, uc string) string {
+	h := "d=" + d
+	if uc != "" {
+		h += "; uc=" + uc
+	}
+	return h
 }
 
 // Validate says, in words a user can act on, what is wrong with a pasted pair.
@@ -55,6 +79,20 @@ func Validate(token, cookie string) error {
 		return errors.New("the cookie should start with xoxd- (the value of the cookie named d)")
 	case strings.ContainsAny(token+cookie, " \t\r\n"):
 		return errors.New("the token or cookie has a space or line break in it; copy it again")
+	}
+	return nil
+}
+
+// ValidateUC checks an optional uc cookie. An empty value is fine (uc is
+// optional); a given one must look like a Slack cookie value.
+func ValidateUC(uc string) error {
+	switch {
+	case uc == "":
+		return nil
+	case !strings.HasPrefix(uc, "xoxd-"):
+		return errors.New("the uc cookie should start with xoxd- (the value of the cookie named uc), or be left blank")
+	case strings.ContainsAny(uc, " \t\r\n"):
+		return errors.New("the uc cookie has a space or line break in it; copy it again")
 	}
 	return nil
 }
@@ -136,7 +174,7 @@ func (src *Source) Current() (Session, error) {
 	if src.Getenv != nil {
 		token, cookie := Normalize(src.Getenv("SLACK_TOKEN"), src.Getenv("SLACK_COOKIE"))
 		if token != "" && cookie != "" {
-			return Session{Token: token, Cookie: cookie}, nil
+			return Session{Token: token, Cookie: cookie, UC: NormalizeUC(src.Getenv("SLACK_UC"))}, nil
 		}
 	}
 	return src.Store.Load()
@@ -174,7 +212,7 @@ func (c *Checker) Check(ctx context.Context, sess Session) (Identity, error) {
 		return Identity{}, errors.New("bad Slack API address")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Cookie", "d="+sess.Cookie)
+	req.Header.Set("Cookie", CookieHeader(sess.Cookie, sess.UC))
 	resp, err := client.Do(req)
 	if err != nil {
 		return Identity{}, errors.New("could not reach Slack")
@@ -208,3 +246,8 @@ func IsAuthError(msg string) bool {
 	}
 	return false
 }
+
+// IsDBSCError reports whether a Slack error text means the cookie is locked to
+// the device it was created on (Device Bound Session Credentials), so a copied
+// d cookie is refused. Slack reports this as "dbsc_cookie_invalid".
+func IsDBSCError(msg string) bool { return strings.Contains(msg, "dbsc") }

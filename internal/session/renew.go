@@ -33,10 +33,11 @@ type Renewer struct {
 }
 
 // Renew returns a fresh token and the cookie to keep (rotated or the same).
+// uc is the optional second session cookie, sent with d when set.
 // workspaceURL is the session's https://<name>.slack.com/ address; without
 // it Slack picks the workspace the cookie was last used in, so callers must
 // check which workspace the token is for. Errors never include the secrets.
-func (r *Renewer) Renew(ctx context.Context, cookie, workspaceURL string) (token, newCookie string, err error) {
+func (r *Renewer) Renew(ctx context.Context, cookie, uc, workspaceURL string) (token, newCookie string, err error) {
 	if cookie == "" {
 		return "", "", ErrNoFreshToken
 	}
@@ -51,7 +52,7 @@ func (r *Renewer) Renew(ctx context.Context, cookie, workspaceURL string) (token
 	if err != nil {
 		return "", "", errors.New("bad Slack web address")
 	}
-	req.Header.Set("Cookie", "d="+cookie)
+	req.Header.Set("Cookie", CookieHeader(cookie, uc))
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
 
 	latest := cookie
@@ -68,7 +69,7 @@ func (r *Renewer) Renew(ctx context.Context, cookie, workspaceURL string) (token
 		if rotated := RotatedCookie(next.Response); rotated != "" {
 			latest = rotated
 		}
-		next.Header.Set("Cookie", "d="+latest)
+		next.Header.Set("Cookie", CookieHeader(latest, uc))
 		return nil
 	}
 	resp, err := c.Do(req)

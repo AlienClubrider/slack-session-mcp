@@ -45,7 +45,7 @@ func main() {
 		if err != nil {
 			return slacktools.Credentials{}, err
 		}
-		return slacktools.Credentials{Token: s.Token, Cookie: s.Cookie}, nil
+		return slacktools.Credentials{Token: s.Token, Cookie: s.Cookie, UC: s.UC}, nil
 	}, apiURL)
 
 	keeper := &session.Keeper{

@@ -144,28 +144,38 @@ func (p *Pages) save(pg *page, w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(v)
 	}
-	var in struct{ Token, Cookie string }
+	var in struct{ Token, Cookie, UC string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
 		reply(http.StatusBadRequest, map[string]any{"ok": false, "error": "Couldn't read the form. Reload the page and try again."})
 		return
 	}
 	token, cookie := session.Normalize(in.Token, in.Cookie)
+	uc := session.NormalizeUC(in.UC)
 	if err := session.Validate(token, cookie); err != nil {
+		reply(http.StatusBadRequest, map[string]any{"ok": false, "error": capitalize(err.Error()) + "."})
+		return
+	}
+	if err := session.ValidateUC(uc); err != nil {
 		reply(http.StatusBadRequest, map[string]any{"ok": false, "error": capitalize(err.Error()) + "."})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	id, err := p.Check(ctx, session.Session{Token: token, Cookie: cookie})
+	id, err := p.Check(ctx, session.Session{Token: token, Cookie: cookie, UC: uc})
 	if errors.Is(err, session.ErrExpired) {
 		reply(http.StatusBadRequest, map[string]any{"ok": false, "error": "Slack didn't accept that token and cookie. Copy both again from the same signed-in Slack tab."})
 		return
 	}
 	if err != nil {
-		reply(http.StatusBadGateway, map[string]any{"ok": false, "error": "Couldn't check with Slack: " + err.Error() + "."})
+		msg := "Couldn't check with Slack: " + err.Error() + "."
+		if session.IsDBSCError(err.Error()) {
+			msg = "This browser locks Slack's cookie to this device (DBSC), so the d cookie alone is refused. " +
+				"Paste the uc cookie too (step 5 below), or sign in to Slack in Firefox or Safari, or in the Slack desktop app, and copy the d cookie from there instead."
+		}
+		reply(http.StatusBadGateway, map[string]any{"ok": false, "error": msg})
 		return
 	}
-	sess := session.Session{Token: token, Cookie: cookie, Team: id.Team, TeamID: id.TeamID, User: id.User, UserID: id.UserID, URL: id.URL}
+	sess := session.Session{Token: token, Cookie: cookie, UC: uc, Team: id.Team, TeamID: id.TeamID, User: id.User, UserID: id.UserID, URL: id.URL}
 	if err := p.Save(sess); err != nil {
 		reply(http.StatusInternalServerError, map[string]any{"ok": false, "error": "Connected, but couldn't save the session on this computer."})
 		return

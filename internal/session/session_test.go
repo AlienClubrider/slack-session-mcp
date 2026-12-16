@@ -121,3 +121,65 @@ func TestCheck(t *testing.T) {
 		t.Fatalf("unreachable: %v", err)
 	}
 }
+
+func TestUCCookieNormalizeValidateAndHeader(t *testing.T) {
+	if got := NormalizeUC(` "uc=xoxd-u" `); got != "xoxd-u" {
+		t.Fatalf("normalize uc: %q", got)
+	}
+	if got := NormalizeUC(" d=xoxd-u; "); got != "xoxd-u" {
+		t.Fatalf("normalize uc with d= prefix: %q", got)
+	}
+	if err := ValidateUC(""); err != nil {
+		t.Fatalf("empty uc should be allowed: %v", err)
+	}
+	if err := ValidateUC("xoxd-u"); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"nope", "xoxd- u"} {
+		if err := ValidateUC(bad); err == nil {
+			t.Errorf("%q should be rejected", bad)
+		}
+	}
+	if got := CookieHeader("xoxd-d", ""); got != "d=xoxd-d" {
+		t.Fatalf("d only: %q", got)
+	}
+	if got := CookieHeader("xoxd-d", "xoxd-u"); got != "d=xoxd-d; uc=xoxd-u" {
+		t.Fatalf("d and uc: %q", got)
+	}
+}
+
+func TestIsDBSCError(t *testing.T) {
+	if !IsDBSCError(`slack said "dbsc_cookie_invalid"`) {
+		t.Fatal("dbsc_cookie_invalid should be a DBSC error")
+	}
+	if IsDBSCError("invalid_auth") || IsDBSCError("ratelimited") {
+		t.Fatal("other errors should not be DBSC errors")
+	}
+}
+
+func TestCheckSendsUCCookieWithD(t *testing.T) {
+	var gotCookie string
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotCookie = r.Header.Get("Cookie")
+		_, _ = io.WriteString(w, `{"ok":true,"team":"Acme","user":"bryson","team_id":"T1","user_id":"U1"}`)
+	}))
+	defer fake.Close()
+	c := &Checker{APIURL: fake.URL + "/"}
+	if _, err := c.Check(context.Background(), Session{Token: "xoxc-1", Cookie: "xoxd-d", UC: "xoxd-u"}); err != nil {
+		t.Fatal(err)
+	}
+	if gotCookie != "d=xoxd-d; uc=xoxd-u" {
+		t.Fatalf("cookie header %q", gotCookie)
+	}
+}
+
+func TestSavedSessionKeepsUC(t *testing.T) {
+	st := &Store{Dir: t.TempDir()}
+	if err := st.Save(Session{Token: "xoxc-1", Cookie: "xoxd-d", UC: "xoxd-u"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Load()
+	if err != nil || got.UC != "xoxd-u" {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

@@ -20,6 +20,7 @@ import (
 type Credentials struct {
 	Token  string
 	Cookie string
+	UC     string // optional second session cookie (named uc); sent with d
 }
 
 // CredentialSource finds the session. It is called on the first tool call,
@@ -136,7 +137,7 @@ func (s *slackIntegration) reload(ctx context.Context) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	creds, err := s.source(ctx)
-	if err != nil || (creds.Token == s.creds.Token && creds.Cookie == s.creds.Cookie) {
+	if err != nil || (creds.Token == s.creds.Token && creds.Cookie == s.creds.Cookie && creds.UC == s.creds.UC) {
 		return false
 	}
 	s.setCredsLocked(creds)
@@ -145,7 +146,7 @@ func (s *slackIntegration) reload(ctx context.Context) bool {
 
 func (s *slackIntegration) setCredsLocked(c Credentials) {
 	s.creds = c
-	transport := &cookieTransport{cookie: c.Cookie, inner: http.DefaultTransport, rotated: s.upkeep.CookieRotated}
+	transport := &cookieTransport{cookie: c.Cookie, uc: c.UC, inner: http.DefaultTransport, rotated: s.upkeep.CookieRotated}
 	opts := []slack.Option{slack.OptionHTTPClient(&http.Client{Transport: transport, Timeout: 60 * time.Second})}
 	if s.apiURL != "" {
 		opts = append(opts, slack.OptionAPIURL(s.apiURL))
@@ -158,6 +159,7 @@ func (s *slackIntegration) setCredsLocked(c Credentials) {
 type cookieTransport struct {
 	mu      sync.Mutex
 	cookie  string
+	uc      string // optional second session cookie, sent with d
 	inner   http.RoundTripper
 	rotated func(sent, rotated string)
 }
@@ -168,7 +170,7 @@ func (t *cookieTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	t.mu.Unlock()
 	if cookie != "" {
 		req = req.Clone(req.Context())
-		dCookie := "d=" + cookie
+		dCookie := session.CookieHeader(cookie, t.uc)
 		if existing := req.Header.Get("Cookie"); existing != "" {
 			req.Header.Set("Cookie", existing+"; "+dCookie)
 		} else {

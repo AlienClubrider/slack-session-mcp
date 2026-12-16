@@ -3,6 +3,7 @@ package setuppage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -140,4 +141,105 @@ func waitClosed(t *testing.T, url string) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Fatal("page still open")
+}
+
+// A fake Slack that refuses a copied, device-bound cookie must turn into a
+// message that says exactly what to paste instead.
+func TestDBSCErrorExplainsWhatToPasteInstead(t *testing.T) {
+	rec := &recorder{}
+	p := newPages(rec, time.Minute)
+	p.Check = func(context.Context, session.Session) (session.Identity, error) {
+		return session.Identity{}, errors.New(`slack said "dbsc_cookie_invalid"`)
+	}
+	res, err := p.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out := post(t, res.URL+"/save", `{"token":"xoxc-good","cookie":"xoxd-bound"}`)
+	msg, _ := out["error"].(string)
+	if code != 502 {
+		t.Fatalf("code %d %v", code, out)
+	}
+	for _, want := range []string{"locks Slack's cookie to this device", "uc cookie", "Firefox", "desktop app"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message should mention %q: %q", want, msg)
+		}
+	}
+	if strings.Contains(msg, "xoxd-bound") {
+		t.Fatalf("message leaked the cookie: %q", msg)
+	}
+	if len(rec.saved) != 0 {
+		t.Fatal("saved a session Slack refused")
+	}
+}
+
+func TestPageSavesAndSendsUCCookie(t *testing.T) {
+	rec := &recorder{}
+	p := newPages(rec, time.Minute)
+	var checked session.Session
+	p.Check = func(_ context.Context, s session.Session) (session.Identity, error) {
+		checked = s
+		return session.Identity{Team: "Acme", TeamID: "T1", User: "bryson", UserID: "U1"}, nil
+	}
+	res, err := p.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out := post(t, res.URL+"/save", `{"token":"xoxc-good","cookie":"d=xoxd-d;","uc":"uc=xoxd-u;"}`)
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("save: %d %v", code, out)
+	}
+	if checked.Cookie != "xoxd-d" || checked.UC != "xoxd-u" {
+		t.Fatalf("checked with %+v", checked)
+	}
+	if len(rec.saved) != 1 || rec.saved[0].UC != "xoxd-u" {
+		t.Fatalf("saved %+v", rec.saved)
+	}
+}
+
+func TestPageRejectsAUCCookieThatIsNotOne(t *testing.T) {
+	p := newPages(&recorder{}, time.Minute)
+	res, err := p.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out := post(t, res.URL+"/save", `{"token":"xoxc-good","cookie":"xoxd-d","uc":"notacookie"}`)
+	if code != 400 || !strings.Contains(out["error"].(string), "uc cookie should start with xoxd-") {
+		t.Fatalf("%d %v", code, out)
+	}
+}
+
+// Every secret box has a show/hide button with a label and a 44px tap target.
+func TestPageHasAccessibleRevealButtons(t *testing.T) {
+	p := newPages(&recorder{}, time.Minute)
+	res, err := p.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get(res.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	page := string(body)
+	for _, want := range []string{
+		`data-for="token" aria-pressed="false" aria-label="Show token"`,
+		`data-for="cookie" aria-pressed="false" aria-label="Show cookie"`,
+		`data-for="uc" aria-pressed="false" aria-label="Show uc cookie"`,
+		`width: 44px; height: 44px`,
+		`id="uc" name="uc" type="password"`,
+		"dbsc_cookie_invalid",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page should contain %q", want)
+		}
+	}
+	// Hidden by default: no field starts as plain text.
+	if strings.Contains(page, `type="text"`) {
+		t.Error("fields should start hidden")
+	}
+	if n := strings.Count(page, `class="reveal"`); n != 3 {
+		t.Errorf("want 3 reveal buttons, got %d", n)
+	}
 }

@@ -1,4 +1,4 @@
-<!doctype html>
+{{define "eye"}}<svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5c1.6 0 3 .4 4.2 1M22 12s-3.6 6.5-10 6.5c-1.6 0-3-.4-4.2-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>{{end}}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -33,9 +33,21 @@
   .snippet code { flex: 1; display: block; padding: 8px 10px; overflow-x: auto; white-space: nowrap; }
   label { display: block; font-weight: 600; margin: 16px 0 6px; }
   label small { font-weight: 400; color: var(--muted); }
-  input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+  input { width: 100%; padding: 11px 52px 11px 12px; border: 1px solid var(--line); border-radius: 8px;
     background: var(--field); color: var(--text); font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; }
   input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  .field { position: relative; display: flex; align-items: center; }
+  .reveal { position: absolute; right: 2px; width: 44px; height: 44px; display: flex;
+    align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); }
+  .reveal:hover { color: var(--text); }
+  .reveal:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+  .reveal svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round; }
+  .reveal .off { display: none; }
+  .reveal[aria-pressed="true"] .off { display: block; }
+  .reveal[aria-pressed="true"] .on { display: none; }
+  .note { margin: 0 0 24px; padding: 12px 14px; border-radius: 8px; background: var(--code); font-size: 13.5px; }
+  .note b { display: block; margin-bottom: 4px; }
   button { font: inherit; cursor: pointer; border-radius: 8px; }
   button.primary { margin-top: 22px; width: 100%; padding: 11px; border: 0; background: var(--accent); color: var(--accent-text); font-weight: 600; }
   button.primary:disabled { opacity: .6; cursor: default; }
@@ -60,13 +72,31 @@
         <div class="snippet"><code id="snip">Object.values(JSON.parse(localStorage.localConfig_v2).teams).map(t =&gt; t.name + ": " + t.token).join("\n")</code><button class="copy" type="button" id="copy">Copy</button></div>
       </li>
       <li><span class="k">Cookie:</span> in the <b>Application</b> tab (Firefox: <b>Storage</b>), open Cookies → <code>https://app.slack.com</code> and copy the value of the cookie named <code>d</code> (it starts with <code>xoxd-</code>).</li>
+      <li><span class="k">uc cookie (only if there is one):</span> in the same cookie list, look for one named <code>uc</code>, whose value also starts with <code>xoxd-</code>. If it's there, copy it into the third box. Work browsers that lock the <code>d</code> cookie to the device usually have it.</li>
     </ol>
+
+    <p class="note"><b>If Slack says <code>dbsc_cookie_invalid</code></b>
+      Your browser locks Slack's cookie to this device (Chrome and Edge call this DBSC), so the copied <code>d</code> cookie
+      on its own is refused. In order, try: the <code>uc</code> cookie in step 5; or sign in to Slack in
+      <b>Firefox</b> or <b>Safari</b>, which don't do this, and copy <code>d</code> from there; or sign in to the
+      <b>Slack desktop app</b> and copy its <code>d</code> cookie. Sessions made in Chrome or Edge after 16 Nov 2026 are bound by default.</p>
 
     <form id="form" autocomplete="off">
       <label for="token">Token <small>xoxc-…</small></label>
-      <input id="token" name="token" type="password" spellcheck="false" autocapitalize="off" required>
+      <div class="field">
+        <input id="token" name="token" type="password" spellcheck="false" autocapitalize="off" required>
+        <button class="reveal" type="button" data-for="token" aria-pressed="false" aria-label="Show token">{{template "eye"}}</button>
+      </div>
       <label for="cookie">Cookie <small>d = xoxd-…</small></label>
-      <input id="cookie" name="cookie" type="password" spellcheck="false" autocapitalize="off" required>
+      <div class="field">
+        <input id="cookie" name="cookie" type="password" spellcheck="false" autocapitalize="off" required>
+        <button class="reveal" type="button" data-for="cookie" aria-pressed="false" aria-label="Show cookie">{{template "eye"}}</button>
+      </div>
+      <label for="uc">uc cookie <small>optional — xoxd-…</small></label>
+      <div class="field">
+        <input id="uc" name="uc" type="password" spellcheck="false" autocapitalize="off">
+        <button class="reveal" type="button" data-for="uc" aria-pressed="false" aria-label="Show uc cookie">{{template "eye"}}</button>
+      </div>
       <button class="primary" id="save" type="submit">Save</button>
     </form>
     <div class="msg" id="msg" role="status"></div>
@@ -80,13 +110,22 @@
     try { await navigator.clipboard.writeText(document.getElementById("snip").textContent); e.target.textContent = "Copied"; }
     catch { e.target.textContent = "Select and copy"; }
   });
+  for (const b of document.querySelectorAll(".reveal")) {
+    const input = document.getElementById(b.dataset.for), name = b.getAttribute("aria-label").slice(5);
+    b.addEventListener("click", () => {
+      const shown = b.getAttribute("aria-pressed") === "true" ? false : true;
+      b.setAttribute("aria-pressed", String(shown));
+      b.setAttribute("aria-label", (shown ? "Hide " : "Show ") + name);
+      input.type = shown ? "text" : "password";
+    });
+  }
   function show(kind, text) { msg.className = "msg " + kind; msg.textContent = text; }
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     btn.disabled = true; btn.textContent = "Checking with Slack…"; msg.className = "msg";
     try {
       const r = await fetch(saveURL, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: form.token.value, cookie: form.cookie.value }) });
+        body: JSON.stringify({ token: form.token.value, cookie: form.cookie.value, uc: form.uc.value }) });
       const out = await r.json();
       if (out.ok) {
         form.reset(); form.style.display = "none";

@@ -20,7 +20,7 @@ func TestRenewReadsTokenAndRotatedCookie(t *testing.T) {
 		_, _ = w.Write([]byte(`x = {"token": "xoxc-fresh-1"}`))
 	}))
 	defer srv.Close()
-	tok, cookie, err := (&Renewer{AppURL: srv.URL}).Renew(context.Background(), "xoxd-old", "https://acme.slack.com/")
+	tok, cookie, err := (&Renewer{AppURL: srv.URL}).Renew(context.Background(), "xoxd-old", "", "https://acme.slack.com/")
 	if err != nil || tok != "xoxc-fresh-1" || cookie != "xoxd-new" {
 		t.Fatalf("got %q %q %v", tok, cookie, err)
 	}
@@ -35,7 +35,7 @@ func TestRenewKeepsCookieAndFallsBackToAPIToken(t *testing.T) {
 		_, _ = w.Write([]byte(`{"api_token":"xoxc-fresh-2"}`))
 	}))
 	defer srv.Close()
-	tok, cookie, err := (&Renewer{AppURL: srv.URL}).Renew(context.Background(), "xoxd-old", "")
+	tok, cookie, err := (&Renewer{AppURL: srv.URL}).Renew(context.Background(), "xoxd-old", "", "")
 	if err != nil || tok != "xoxc-fresh-2" || cookie != "xoxd-old" {
 		t.Fatalf("got %q %q %v", tok, cookie, err)
 	}
@@ -53,7 +53,7 @@ func TestRenewFollowsRedirectWithRotatedCookie(t *testing.T) {
 		_, _ = w.Write([]byte(`"token":"xoxc-fresh-3"`))
 	}))
 	defer srv.Close()
-	tok, cookie, err := (&Renewer{AppURL: srv.URL}).Renew(context.Background(), "xoxd-old", "")
+	tok, cookie, err := (&Renewer{AppURL: srv.URL}).Renew(context.Background(), "xoxd-old", "", "")
 	if err != nil || tok != "xoxc-fresh-3" || cookie != "xoxd-hop" || final != "d=xoxd-hop" {
 		t.Fatalf("got %q %q %v (sent %q)", tok, cookie, err, final)
 	}
@@ -64,7 +64,7 @@ func TestRenewWithoutTokenFails(t *testing.T) {
 		_, _ = w.Write([]byte(`<html>sign in</html>`))
 	}))
 	defer srv.Close()
-	if _, _, err := (&Renewer{AppURL: srv.URL}).Renew(context.Background(), "xoxd-old", ""); !errors.Is(err, ErrNoFreshToken) {
+	if _, _, err := (&Renewer{AppURL: srv.URL}).Renew(context.Background(), "xoxd-old", "", ""); !errors.Is(err, ErrNoFreshToken) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -76,7 +76,7 @@ type fakeUpstream struct {
 	fail    bool
 }
 
-func (f *fakeUpstream) renew(_ context.Context, cookie, _ string) (string, string, error) {
+func (f *fakeUpstream) renew(_ context.Context, cookie, _, _ string) (string, string, error) {
 	f.renews.Add(1)
 	time.Sleep(10 * time.Millisecond)
 	if f.fail {

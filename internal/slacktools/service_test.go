@@ -207,3 +207,11 @@ func TestCredentialErrorIsToolError(t *testing.T) {
 		t.Fatalf("got %+v", res)
 	}
 }
+
+func TestBrowserSessionSendsUCCookieAlongsideD(t *testing.T) {
+	s, fake := newTest(t, fixed(Credentials{Token: "xoxc-1", Cookie: "xoxd-1", UC: "xoxd-u"}))
+	run(t, s, "slack_list_conversations", map[string]any{})
+	if c := fake.last(); c.Cookie != "d=xoxd-1; uc=xoxd-u" {
+		t.Fatalf("cookie %q", c.Cookie)
+	}
+}
