@@ -165,7 +165,7 @@ func (p *Pages) save(pg *page, w http.ResponseWriter, r *http.Request) {
 		reply(http.StatusBadGateway, map[string]any{"ok": false, "error": "Couldn't check with Slack: " + err.Error() + "."})
 		return
 	}
-	sess := session.Session{Token: token, Cookie: cookie, Team: id.Team, TeamID: id.TeamID, User: id.User, UserID: id.UserID}
+	sess := session.Session{Token: token, Cookie: cookie, Team: id.Team, TeamID: id.TeamID, User: id.User, UserID: id.UserID, URL: id.URL}
 	if err := p.Save(sess); err != nil {
 		reply(http.StatusInternalServerError, map[string]any{"ok": false, "error": "Connected, but couldn't save the session on this computer."})
 		return

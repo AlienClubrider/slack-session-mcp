@@ -55,6 +55,9 @@ type Runner struct {
 	Source *session.Source
 	Check  func(context.Context, session.Session) (session.Identity, error)
 	Pages  *setuppage.Pages
+	// Refresh, when set, gets a fresh token for the saved cookie after Slack
+	// rejects rejectedToken; true means there is a new session to check.
+	Refresh func(ctx context.Context, rejectedToken string) bool
 }
 
 // Tools lists the session tools first, then the Slack tools.
@@ -86,6 +89,11 @@ func (r *Runner) status(ctx context.Context) *mcp.ToolResult {
 		return result(map[string]any{"enabled": false, "message": NotConnected})
 	}
 	id, err := r.Check(ctx, sess)
+	if errors.Is(err, session.ErrExpired) && r.Refresh != nil && r.Refresh(ctx, sess.Token) {
+		if sess, err = r.Source.Current(); err == nil {
+			id, err = r.Check(ctx, sess)
+		}
+	}
 	switch {
 	case errors.Is(err, session.ErrExpired):
 		return result(map[string]any{"enabled": false, "message": "Session expired, run setup again. " + Expired})

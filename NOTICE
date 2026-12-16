@@ -11,13 +11,17 @@ Taken from Switchboard:
 - args.go: the argument readers the handlers use (internal/mcp/args.go).
 - integrations/slack/tokens.go: the transport that sends the d cookie with
   each request (internal/slacktools/service.go).
+- integrations/slack/refresh.go: getting a fresh token by loading Slack's web
+  page with the d cookie, and keeping the cookie Slack rotates
+  (internal/session/renew.go).
 
 Changed:
 - Runs as its own stdio MCP server (internal/mcp/server.go) instead of inside
   Switchboard's gateway; no web UI, database, compaction or other integrations.
 - One workspace per process: the team_id parameter and the slack_token_status,
   slack_refresh_tokens and slack_list_workspaces tools were removed, along with
-  the token file, background refresh and revoked-credential store.
+  the token file, background refresh and revoked-credential store. The cookie
+  refresh runs only during a tool call, never on a timer.
 - Sign-in is only the user's Slack browser session (token and d cookie),
   pasted into a local setup page and saved in
   ~/.config/slack-session-mcp/session.json, or set with SLACK_TOKEN and

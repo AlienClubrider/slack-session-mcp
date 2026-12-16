@@ -48,10 +48,24 @@ func main() {
 		return slacktools.Credentials{Token: s.Token, Cookie: s.Cookie}, nil
 	}, apiURL)
 
-	runner := &connection.Runner{
-		Slack:  slack,
+	keeper := &session.Keeper{
 		Source: source,
+		Renew:  (&session.Renewer{AppURL: os.Getenv("SLACK_APP_URL")}).Renew, // tests point this at a fake Slack
 		Check:  checker.Check,
+		After:  slack.Reset,
+	}
+	slack.KeepWith(slacktools.Upkeep{
+		KeepFresh:     keeper.KeepFresh,
+		Refresh:       keeper.Refresh,
+		CookieRotated: keeper.CookieRotated,
+		Worked:        keeper.Worked,
+	})
+
+	runner := &connection.Runner{
+		Slack:   slack,
+		Source:  source,
+		Check:   checker.Check,
+		Refresh: keeper.Refresh,
 		Pages: &setuppage.Pages{
 			Check: checker.Check,
 			Save:  store.Save,

@@ -25,6 +25,7 @@ type Session struct {
 	TeamID string `json:"team_id,omitempty"`
 	User   string `json:"user,omitempty"`
 	UserID string `json:"user_id,omitempty"`
+	URL    string `json:"url,omitempty"` // the workspace's https://<name>.slack.com/ address
 	Saved  string `json:"saved_at,omitempty"`
 }
 

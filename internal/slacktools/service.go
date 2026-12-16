@@ -32,10 +32,28 @@ type slackIntegration struct {
 	source CredentialSource
 	apiURL string // empty means Slack's real API; tests point it at a fake
 
+	upkeep Upkeep
+
 	mu     sync.Mutex
 	creds  Credentials
 	client *slack.Client
 }
+
+// Upkeep keeps the session working; every hook is optional.
+type Upkeep struct {
+	// KeepFresh runs before each call (e.g. to refresh an idle session).
+	KeepFresh func(ctx context.Context)
+	// Refresh is asked for a new session after Slack rejects token; true
+	// means there is a different session to retry with.
+	Refresh func(ctx context.Context, rejectedToken string) bool
+	// CookieRotated is told when a Slack response sets a new d cookie.
+	CookieRotated func(sent, rotated string)
+	// Worked is told after a call Slack accepted.
+	Worked func()
+}
+
+// KeepWith sets the hooks that keep the session working.
+func (sv *Service) KeepWith(u Upkeep) { sv.s.upkeep = u }
 
 // Service runs the Slack tools for an MCP server.
 type Service struct{ s *slackIntegration }
@@ -64,11 +82,34 @@ func (sv *Service) Execute(ctx context.Context, name mcp.ToolName, args map[stri
 	if !ok {
 		return &mcp.ToolResult{Data: fmt.Sprintf("unknown tool: %s", name), IsError: true}, nil
 	}
+	up := sv.s.upkeep
+	if up.KeepFresh != nil {
+		up.KeepFresh(ctx)
+	}
 	res, err := fn(ctx, sv.s, args)
-	if err == nil && res != nil && res.IsError && isAuthError(res.Data) && sv.s.reload(ctx) {
-		res, err = fn(ctx, sv.s, args)
+	if rejected(res, err) {
+		retry := sv.s.reload(ctx)
+		if !retry && up.Refresh != nil && up.Refresh(ctx, sv.s.token()) {
+			retry = sv.s.reload(ctx)
+		}
+		if retry {
+			res, err = fn(ctx, sv.s, args)
+		}
+	}
+	if err == nil && res != nil && !res.IsError && up.Worked != nil {
+		up.Worked()
 	}
 	return res, err
+}
+
+func rejected(res *mcp.ToolResult, err error) bool {
+	return err == nil && res != nil && res.IsError && isAuthError(res.Data)
+}
+
+func (s *slackIntegration) token() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.creds.Token
 }
 
 func isAuthError(msg string) bool { return session.IsAuthError(msg) }
@@ -104,7 +145,7 @@ func (s *slackIntegration) reload(ctx context.Context) bool {
 
 func (s *slackIntegration) setCredsLocked(c Credentials) {
 	s.creds = c
-	transport := &cookieTransport{cookie: c.Cookie, inner: http.DefaultTransport}
+	transport := &cookieTransport{cookie: c.Cookie, inner: http.DefaultTransport, rotated: s.upkeep.CookieRotated}
 	opts := []slack.Option{slack.OptionHTTPClient(&http.Client{Transport: transport, Timeout: 60 * time.Second})}
 	if s.apiURL != "" {
 		opts = append(opts, slack.OptionAPIURL(s.apiURL))
@@ -112,23 +153,43 @@ func (s *slackIntegration) setCredsLocked(c Credentials) {
 	s.client = slack.New(c.Token, opts...)
 }
 
-// cookieTransport adds the d session cookie to every Slack API request.
+// cookieTransport adds the d session cookie to every Slack API request, and
+// switches to (and reports) a new one when Slack rotates it.
 type cookieTransport struct {
-	cookie string
-	inner  http.RoundTripper
+	mu      sync.Mutex
+	cookie  string
+	inner   http.RoundTripper
+	rotated func(sent, rotated string)
 }
 
 func (t *cookieTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if t.cookie != "" {
+	t.mu.Lock()
+	cookie := t.cookie
+	t.mu.Unlock()
+	if cookie != "" {
 		req = req.Clone(req.Context())
-		dCookie := "d=" + t.cookie
+		dCookie := "d=" + cookie
 		if existing := req.Header.Get("Cookie"); existing != "" {
 			req.Header.Set("Cookie", existing+"; "+dCookie)
 		} else {
 			req.Header.Set("Cookie", dCookie)
 		}
 	}
-	return t.inner.RoundTrip(req)
+	resp, err := t.inner.RoundTrip(req)
+	if err != nil || cookie == "" {
+		return resp, err
+	}
+	if fresh := session.RotatedCookie(resp); fresh != "" && fresh != cookie {
+		t.mu.Lock()
+		if t.cookie == cookie {
+			t.cookie = fresh
+		}
+		t.mu.Unlock()
+		if t.rotated != nil {
+			t.rotated(cookie, fresh)
+		}
+	}
+	return resp, nil
 }
 
 type handlerFunc func(ctx context.Context, s *slackIntegration, args map[string]any) (*mcp.ToolResult, error)

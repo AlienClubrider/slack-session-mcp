@@ -51,7 +51,7 @@ Ask your agent to connect Slack. It calls `slack_session_setup`, which opens a s
 
 The page checks the pair with Slack, saves it and says "Connected to *your workspace*, you can close this". It listens on 127.0.0.1 only, behind a one-time key in its address, and closes after saving or after 10 minutes.
 
-`slack_session_status` tells the agent whether Slack is connected, and to which workspace and user. Until it is, every other tool answers with one line telling the agent to call `slack_session_setup`. When Slack ends the session (for example after you sign out in that browser), status says it expired and you paste a fresh pair the same way.
+`slack_session_status` tells the agent whether Slack is connected, and to which workspace and user. Until it is, every other tool answers with one line telling the agent to call `slack_session_setup`. The session refreshes itself: when Slack stops taking the token, or it has sat unused for a day, the server gets a fresh token with your saved cookie (and saves any cookie Slack rotates), so you don't paste again. Only when Slack ends the session (for example after you sign out in that browser) does status say it expired, and you paste a fresh pair the same way.
 
 ## Where the session is kept
 

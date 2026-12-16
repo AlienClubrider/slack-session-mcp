@@ -129,7 +129,7 @@ func TestConnectFlow(t *testing.T) {
 	defer api.Close()
 	home := t.TempDir()
 	// An empty PATH means no browser opener is found, like a headless box.
-	c := start(t, []string{"HOME=" + home, "PATH=" + t.TempDir(), "SLACK_API_URL=" + api.URL + "/"})
+	c := start(t, []string{"HOME=" + home, "PATH=" + t.TempDir(), "SLACK_API_URL=" + api.URL + "/", "SLACK_APP_URL=" + api.URL})
 
 	init := c.call("initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "test", "version": "0"}})["result"].(map[string]any)
 	if init["serverInfo"].(map[string]any)["name"] != "slack-session-mcp" || init["instructions"] != connection.Instructions {
