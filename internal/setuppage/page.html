@@ -47,7 +47,10 @@
   .reveal[aria-pressed="true"] .off { display: block; }
   .reveal[aria-pressed="true"] .on { display: none; }
   .note { margin: 0 0 24px; padding: 12px 14px; border-radius: 8px; background: var(--code); font-size: 13.5px; }
-  .note b { display: block; margin-bottom: 4px; }
+  .note p { margin: 0 0 8px; }
+  .note p:last-child { margin-bottom: 0; }
+  .note .title { font-weight: 600; margin-bottom: 4px; }
+  .note code { background: var(--card); overflow-wrap: anywhere; }
   button { font: inherit; cursor: pointer; border-radius: 8px; }
   button.primary { margin-top: 22px; width: 100%; padding: 11px; border: 0; background: var(--accent); color: var(--accent-text); font-weight: 600; }
   button.primary:disabled { opacity: .6; cursor: default; }
@@ -72,14 +75,15 @@
         <div class="snippet"><code id="snip">Object.values(JSON.parse(localStorage.localConfig_v2).teams).map(t =&gt; t.name + ": " + t.token).join("\n")</code><button class="copy" type="button" id="copy">Copy</button></div>
       </li>
       <li><span class="k">Cookie:</span> in the <b>Application</b> tab (Firefox: <b>Storage</b>), open Cookies → <code>https://app.slack.com</code> and copy the value of the cookie named <code>d</code> (it starts with <code>xoxd-</code>).</li>
-      <li><span class="k">uc cookie (only if there is one):</span> in the same cookie list, look for one named <code>uc</code>, whose value also starts with <code>xoxd-</code>. If it's there, copy it into the third box. Work browsers that lock the <code>d</code> cookie to the device usually have it.</li>
     </ol>
 
-    <p class="note"><b>If Slack says <code>dbsc_cookie_invalid</code></b>
-      Your browser locks Slack's cookie to this device (Chrome and Edge call this DBSC), so the copied <code>d</code> cookie
-      on its own is refused. In order, try: the <code>uc</code> cookie in step 5; or sign in to Slack in
-      <b>Firefox</b> or <b>Safari</b>, which don't do this, and copy <code>d</code> from there; or sign in to the
-      <b>Slack desktop app</b> and copy its <code>d</code> cookie. Sessions made in Chrome or Edge after 16 Nov 2026 are bound by default.</p>
+    <div class="note">
+      <p class="title">If Slack says <code>dbsc_cookie_invalid</code></p>
+      <p>Chrome and Edge lock Slack's cookie to the device they made it on (DBSC, the default for sessions made after 16 Nov 2026), so a copied <code>d</code> cookie is refused.
+        Sign in to Slack in <b>Firefox</b> or <b>Safari</b>, or in the <b>Slack desktop app</b>, then copy <b>both</b> the token and the <code>d</code> cookie from that same browser or app.</p>
+      <p><b>Firefox:</b> open DevTools (<code>⌥⌘I</code> or <code>F12</code>). Storage → Cookies → <code>https://app.slack.com</code> → copy <code>d</code>. Console → run the line in step 3 to copy the token.</p>
+      <p><b>Slack desktop app (Mac):</b> quit Slack, then in Terminal run <code>SLACK_DEVELOPER_MENU=true /Applications/Slack.app/Contents/MacOS/Slack</code>. Press <code>⌥⌘I</code> in Slack and do the same two steps (in the Application tab, Cookies → <code>https://app.slack.com</code> → <code>d</code>).</p>
+    </div>
 
     <form id="form" autocomplete="off">
       <label for="token">Token <small>xoxc-…</small></label>
@@ -91,11 +95,6 @@
       <div class="field">
         <input id="cookie" name="cookie" type="password" spellcheck="false" autocapitalize="off" required>
         <button class="reveal" type="button" data-for="cookie" aria-pressed="false" aria-label="Show cookie">{{template "eye"}}</button>
-      </div>
-      <label for="uc">uc cookie <small>optional — xoxd-…</small></label>
-      <div class="field">
-        <input id="uc" name="uc" type="password" spellcheck="false" autocapitalize="off">
-        <button class="reveal" type="button" data-for="uc" aria-pressed="false" aria-label="Show uc cookie">{{template "eye"}}</button>
       </div>
       <button class="primary" id="save" type="submit">Save</button>
     </form>
@@ -125,7 +124,7 @@
     btn.disabled = true; btn.textContent = "Checking with Slack…"; msg.className = "msg";
     try {
       const r = await fetch(saveURL, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: form.token.value, cookie: form.cookie.value, uc: form.uc.value }) });
+        body: JSON.stringify({ token: form.token.value, cookie: form.cookie.value}) });
       const out = await r.json();
       if (out.ok) {
         form.reset(); form.style.display = "none";

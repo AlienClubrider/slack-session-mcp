@@ -160,7 +160,7 @@ func TestDBSCErrorExplainsWhatToPasteInstead(t *testing.T) {
 	if code != 502 {
 		t.Fatalf("code %d %v", code, out)
 	}
-	for _, want := range []string{"locks Slack's cookie to this device", "uc cookie", "Firefox", "desktop app"} {
+	for _, want := range []string{"locks Slack's cookie to this device", "Firefox", "Safari", "desktop app", "both the token and the d cookie"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message should mention %q: %q", want, msg)
 		}
@@ -226,9 +226,7 @@ func TestPageHasAccessibleRevealButtons(t *testing.T) {
 	for _, want := range []string{
 		`data-for="token" aria-pressed="false" aria-label="Show token"`,
 		`data-for="cookie" aria-pressed="false" aria-label="Show cookie"`,
-		`data-for="uc" aria-pressed="false" aria-label="Show uc cookie"`,
 		`width: 44px; height: 44px`,
-		`id="uc" name="uc" type="password"`,
 		"dbsc_cookie_invalid",
 	} {
 		if !strings.Contains(page, want) {
@@ -239,7 +237,19 @@ func TestPageHasAccessibleRevealButtons(t *testing.T) {
 	if strings.Contains(page, `type="text"`) {
 		t.Error("fields should start hidden")
 	}
-	if n := strings.Count(page, `class="reveal"`); n != 3 {
-		t.Errorf("want 3 reveal buttons, got %d", n)
+	if n := strings.Count(page, `class="reveal"`); n != 2 {
+		t.Errorf("want 2 reveal buttons, got %d", n)
+	}
+	// Bold words in the help box read inline, not on their own lines.
+	if strings.Contains(page, ".note b { display: block") {
+		t.Error("bold text in the help box must stay inline")
+	}
+	for _, want := range []string{"SLACK_DEVELOPER_MENU=true /Applications/Slack.app/Contents/MacOS/Slack", "Storage → Cookies"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("help box should contain %q", want)
+		}
+	}
+	if strings.Contains(page, "uc cookie") {
+		t.Error("page should no longer ask for the uc cookie")
 	}
 }

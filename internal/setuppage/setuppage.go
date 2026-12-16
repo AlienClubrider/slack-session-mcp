@@ -170,7 +170,7 @@ func (p *Pages) save(pg *page, w http.ResponseWriter, r *http.Request) {
 		msg := "Couldn't check with Slack: " + err.Error() + "."
 		if session.IsDBSCError(err.Error()) {
 			msg = "This browser locks Slack's cookie to this device (DBSC), so the d cookie alone is refused. " +
-				"Paste the uc cookie too (step 5 below), or sign in to Slack in Firefox or Safari, or in the Slack desktop app, and copy the d cookie from there instead."
+				"Sign in to Slack in Firefox or Safari (or the Slack desktop app), then copy both the token and the d cookie from that same browser or app. The page below shows how."
 		}
 		reply(http.StatusBadGateway, map[string]any{"ok": false, "error": msg})
 		return
