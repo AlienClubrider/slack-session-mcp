@@ -67,7 +67,7 @@ func listConversations(ctx context.Context, s *slackIntegration, args map[string
 	}
 	result := map[string]any{"count": len(out), "conversations": out, "next_cursor": nextCursor}
 	if stuck {
-		result["warning"] = "Slack repeated the pagination cursor; stop paging, try types: public_channel alone, and check slack_auth_test, read scopes and credentials"
+		result["warning"] = "Slack repeated the pagination cursor; stop paging, try types: public_channel alone, and check slack_session_status"
 	}
 	return mcp.JSONResult(result)
 }
@@ -154,7 +154,7 @@ func conversationsHistory(ctx context.Context, s *slackIntegration, args map[str
 
 func readErrorResult(err error) (*mcp.ToolResult, error) {
 	if err.Error() == "channel_not_found" {
-		return mcp.ErrResult(fmt.Errorf("%w: verify the channel ID and workspace; missing channels:history, groups:history, im:history, or mpim:history scope, channel membership, or a stale browser d cookie may prevent reads. Check slack_auth_test and refresh credentials (sign in to Slack in the browser again, or update SLACK_TOKEN/SLACK_COOKIE)", err))
+		return mcp.ErrResult(fmt.Errorf("%w: verify the channel ID and that the user is a member of the channel. If that looks right, call slack_session_status", err))
 	}
 	return errResult(err)
 }

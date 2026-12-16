@@ -1,5 +1,5 @@
 // Command slack-session-mcp is a small MCP server (stdio) for Slack that signs
-// in with your Slack session from the environment or your browser.
+// in with the user's own Slack browser session (token and cookie).
 package main
 
 import (
@@ -10,8 +10,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/AlienClubrider/slack-session-mcp/internal/creds"
+	"github.com/AlienClubrider/slack-session-mcp/internal/connection"
 	"github.com/AlienClubrider/slack-session-mcp/internal/mcp"
+	"github.com/AlienClubrider/slack-session-mcp/internal/session"
+	"github.com/AlienClubrider/slack-session-mcp/internal/setuppage"
 	"github.com/AlienClubrider/slack-session-mcp/internal/slacktools"
 )
 
@@ -30,21 +32,38 @@ func main() {
 	}
 
 	logger := log.New(os.Stderr, "", log.LstdFlags)
-	resolver := creds.NewResolver()
-	resolver.Logf = logger.Printf
+	store, err := session.DefaultStore()
+	if err != nil {
+		logger.Fatalf("slack-session-mcp: no home folder: %v", err)
+	}
+	source := &session.Source{Store: store, Getenv: os.Getenv}
+	apiURL := os.Getenv("SLACK_API_URL") // tests point this at a fake Slack
+	checker := &session.Checker{APIURL: apiURL}
 
-	source := func(ctx context.Context) (slacktools.Credentials, error) {
-		c, err := resolver.Resolve(ctx)
+	slack := slacktools.New(func(context.Context) (slacktools.Credentials, error) {
+		s, err := source.Current()
 		if err != nil {
 			return slacktools.Credentials{}, err
 		}
-		return slacktools.Credentials{Token: c.Token, Cookie: c.Cookie, Source: c.Source}, nil
+		return slacktools.Credentials{Token: s.Token, Cookie: s.Cookie}, nil
+	}, apiURL)
+
+	runner := &connection.Runner{
+		Slack:  slack,
+		Source: source,
+		Check:  checker.Check,
+		Pages: &setuppage.Pages{
+			Check: checker.Check,
+			Save:  store.Save,
+			Saved: slack.Reset,
+			Open:  setuppage.OpenInBrowser,
+		},
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	srv := &mcp.Server{Name: "slack-session-mcp", Version: version, Runner: slacktools.New(source, os.Getenv("SLACK_API_URL"))}
+	srv := &mcp.Server{Name: "slack-session-mcp", Version: version, Instructions: connection.Instructions, Runner: runner}
 	if err := srv.Serve(ctx, os.Stdin, os.Stdout); err != nil {
 		logger.Printf("slack-session-mcp: %v", err)
 		os.Exit(1)

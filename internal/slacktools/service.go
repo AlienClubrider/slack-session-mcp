@@ -7,27 +7,23 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/AlienClubrider/slack-session-mcp/internal/mcp"
+	"github.com/AlienClubrider/slack-session-mcp/internal/session"
 	"github.com/slack-go/slack"
 )
 
-// Credentials is one Slack sign-in: a token and, for a browser session
-// (xoxc-), the d cookie that goes with it.
+// Credentials is the user's Slack browser session: the xoxc- token and the
+// d cookie that goes with it.
 type Credentials struct {
 	Token  string
 	Cookie string
-	Source string // "env" or a browser name; never the secret itself
 }
 
-// FromBrowser reports whether these came from a browser (and can be re-read).
-func (c Credentials) FromBrowser() bool { return c.Source != "" && c.Source != "env" }
-
-// CredentialSource finds credentials. It is called on the first tool call and
-// again once if Slack rejects a browser-sourced session.
+// CredentialSource finds the session. It is called on the first tool call,
+// after Reset, and again once if Slack rejects the session.
 type CredentialSource func(ctx context.Context) (Credentials, error)
 
 // slackIntegration keeps Switchboard's name so the copied handlers compile
@@ -53,28 +49,29 @@ func New(source CredentialSource, apiURL string) *Service {
 // Tools lists every tool.
 func (sv *Service) Tools() []mcp.ToolDefinition { return tools }
 
-// Execute runs one tool. If Slack says a browser session is no longer valid,
-// it re-reads the browser once and retries.
+// Reset drops the cached client so the next call reads the session again
+// (after the user saves a new one).
+func (sv *Service) Reset() {
+	sv.s.mu.Lock()
+	defer sv.s.mu.Unlock()
+	sv.s.client = nil
+}
+
+// Execute runs one tool. If Slack says the session is no longer valid, it
+// reads the session again once and retries if it changed.
 func (sv *Service) Execute(ctx context.Context, name mcp.ToolName, args map[string]any) (*mcp.ToolResult, error) {
 	fn, ok := dispatch[name]
 	if !ok {
 		return &mcp.ToolResult{Data: fmt.Sprintf("unknown tool: %s", name), IsError: true}, nil
 	}
 	res, err := fn(ctx, sv.s, args)
-	if err == nil && res != nil && res.IsError && isAuthError(res.Data) && sv.s.reloadIfBrowser(ctx) {
+	if err == nil && res != nil && res.IsError && isAuthError(res.Data) && sv.s.reload(ctx) {
 		res, err = fn(ctx, sv.s, args)
 	}
 	return res, err
 }
 
-func isAuthError(msg string) bool {
-	for _, code := range []string{"invalid_auth", "not_authed", "token_expired", "token_revoked", "account_inactive"} {
-		if strings.Contains(msg, code) {
-			return true
-		}
-	}
-	return false
-}
+func isAuthError(msg string) bool { return session.IsAuthError(msg) }
 
 func (s *slackIntegration) getClientForArgs(_ map[string]any) (*slack.Client, error) {
 	s.mu.Lock()
@@ -92,14 +89,11 @@ func (s *slackIntegration) getClientForArgs(_ map[string]any) (*slack.Client, er
 	return s.client, nil
 }
 
-// reloadIfBrowser re-reads browser credentials after an auth error. It returns
-// true only when it got a different sign-in to retry with.
-func (s *slackIntegration) reloadIfBrowser(ctx context.Context) bool {
+// reload reads the session again after an auth error. It returns true only
+// when it got a different session to retry with.
+func (s *slackIntegration) reload(ctx context.Context) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.creds.FromBrowser() {
-		return false
-	}
 	creds, err := s.source(ctx)
 	if err != nil || (creds.Token == s.creds.Token && creds.Cookie == s.creds.Cookie) {
 		return false
@@ -110,10 +104,7 @@ func (s *slackIntegration) reloadIfBrowser(ctx context.Context) bool {
 
 func (s *slackIntegration) setCredsLocked(c Credentials) {
 	s.creds = c
-	transport := &cookieTransport{inner: http.DefaultTransport}
-	if strings.HasPrefix(c.Token, "xoxc-") {
-		transport.cookie = c.Cookie // only a browser session sends the d cookie
-	}
+	transport := &cookieTransport{cookie: c.Cookie, inner: http.DefaultTransport}
 	opts := []slack.Option{slack.OptionHTTPClient(&http.Client{Transport: transport, Timeout: 60 * time.Second})}
 	if s.apiURL != "" {
 		opts = append(opts, slack.OptionAPIURL(s.apiURL))

@@ -9,9 +9,8 @@ Taken from Switchboard:
 - integrations/slack/conversations.go, messages.go, users.go, extras.go and
   tools.go: the Slack tool definitions and handlers (internal/slacktools).
 - args.go: the argument readers the handlers use (internal/mcp/args.go).
-- integrations/slack/tokens.go and credkind.go: reading Slack's localStorage
-  from Chromium LevelDB, decrypting Chromium cookies, and the cookie transport
-  (internal/creds/chromium.go, internal/slacktools/service.go).
+- integrations/slack/tokens.go: the transport that sends the d cookie with
+  each request (internal/slacktools/service.go).
 
 Changed:
 - Runs as its own stdio MCP server (internal/mcp/server.go) instead of inside
@@ -19,12 +18,8 @@ Changed:
 - One workspace per process: the team_id parameter and the slack_token_status,
   slack_refresh_tokens and slack_list_workspaces tools were removed, along with
   the token file, background refresh and revoked-credential store.
-- Credentials come from SLACK_TOKEN/SLACK_COOKIE/SLACK_TEAM or are read from
-  the browser, and are kept only in memory.
-- Browser databases are read into memory instead of copied to temp files;
-  SQLite write-ahead logs are applied; Chromium's Network/Cookies path and
-  UTF-16 localStorage values are handled.
-- Added: Island and Firefox support, SLACK_BROWSER, SLACK_BROWSER_PROFILE_DIR
-  and SLACK_KEYCHAIN_SERVICE overrides, and one retry with a fresh browser read
-  when Slack rejects a session.
-- Messages that pointed at removed tools were reworded.
+- Sign-in is only the user's Slack browser session (token and d cookie),
+  pasted into a local setup page and saved in
+  ~/.config/slack-session-mcp/session.json, or set with SLACK_TOKEN and
+  SLACK_COOKIE. Added the slack_session_status and slack_session_setup tools.
+- Tool descriptions and messages were reworded for that.

@@ -118,7 +118,7 @@ func TestEveryToolHasAHandler(t *testing.T) {
 }
 
 func TestBrowserSessionSendsCookieAndToken(t *testing.T) {
-	s, fake := newTest(t, fixed(Credentials{Token: "xoxc-1", Cookie: "xoxd-1", Source: "chrome"}))
+	s, fake := newTest(t, fixed(Credentials{Token: "xoxc-1", Cookie: "xoxd-1"}))
 	out := run(t, s, "slack_list_conversations", map[string]any{})
 	if out["count"].(float64) != 2 {
 		t.Fatalf("got %v", out)
@@ -132,16 +132,8 @@ func TestBrowserSessionSendsCookieAndToken(t *testing.T) {
 	}
 }
 
-func TestUserTokenSendsNoCookie(t *testing.T) {
-	s, fake := newTest(t, fixed(Credentials{Token: "xoxp-1", Cookie: "xoxd-ignored", Source: "env"}))
-	run(t, s, "slack_auth_test", nil)
-	if c := fake.last(); c.Cookie != "" || c.Auth != "xoxp-1" {
-		t.Fatalf("auth %q cookie %q", c.Auth, c.Cookie)
-	}
-}
-
 func TestReadPostSearchReactUsers(t *testing.T) {
-	s, fake := newTest(t, fixed(Credentials{Token: "xoxc-1", Cookie: "xoxd-1", Source: "env"}))
+	s, fake := newTest(t, fixed(Credentials{Token: "xoxc-1", Cookie: "xoxd-1"}))
 
 	hist := run(t, s, "slack_conversations_history", map[string]any{"channel_id": "C1", "limit": 5})
 	if hist["count"].(float64) != 1 || fake.last().Form["limit"] != "5" {
@@ -170,21 +162,21 @@ func TestReadPostSearchReactUsers(t *testing.T) {
 }
 
 func TestMissingRequiredArgIsToolError(t *testing.T) {
-	s, _ := newTest(t, fixed(Credentials{Token: "xoxp-1", Source: "env"}))
+	s, _ := newTest(t, fixed(Credentials{Token: "xoxc-1", Cookie: "xoxd-1"}))
 	res, err := s.Execute(context.Background(), "slack_conversations_history", map[string]any{"channel_id": []any{1}})
 	if err != nil || !res.IsError {
 		t.Fatalf("want tool error, got %+v %v", res, err)
 	}
 }
 
-func TestBrowserSessionReloadedOnInvalidAuth(t *testing.T) {
+func TestSessionReadAgainOnInvalidAuth(t *testing.T) {
 	reads := 0
 	src := func(context.Context) (Credentials, error) {
 		reads++
 		if reads == 1 {
-			return Credentials{Token: "xoxc-stale", Cookie: "xoxd-stale", Source: "chrome"}, nil
+			return Credentials{Token: "xoxc-stale", Cookie: "xoxd-stale"}, nil
 		}
-		return Credentials{Token: "xoxc-fresh", Cookie: "xoxd-fresh", Source: "chrome"}, nil
+		return Credentials{Token: "xoxc-fresh", Cookie: "xoxd-fresh"}, nil
 	}
 	s, fake := newTest(t, src)
 	fake.badToken = "xoxc-stale"
@@ -194,24 +186,24 @@ func TestBrowserSessionReloadedOnInvalidAuth(t *testing.T) {
 	}
 }
 
-func TestEnvCredentialsNotReloaded(t *testing.T) {
+func TestSameSessionNotRetried(t *testing.T) {
 	reads := 0
 	src := func(context.Context) (Credentials, error) {
 		reads++
-		return Credentials{Token: "xoxc-stale", Cookie: "xoxd-stale", Source: "env"}, nil
+		return Credentials{Token: "xoxc-stale", Cookie: "xoxd-stale"}, nil
 	}
 	s, fake := newTest(t, src)
 	fake.badToken = "xoxc-stale"
 	res, _ := s.Execute(context.Background(), "slack_auth_test", nil)
-	if !res.IsError || !strings.Contains(res.Data, "invalid_auth") || reads != 1 {
+	if !res.IsError || !strings.Contains(res.Data, "invalid_auth") || reads != 2 || len(fake.calls) != 1 {
 		t.Fatalf("res %+v reads %d", res, reads)
 	}
 }
 
 func TestCredentialErrorIsToolError(t *testing.T) {
-	s, _ := newTest(t, func(context.Context) (Credentials, error) { return Credentials{}, errors.New("no Slack sign-in found") })
+	s, _ := newTest(t, func(context.Context) (Credentials, error) { return Credentials{}, errors.New("slack is not connected") })
 	res, _ := s.Execute(context.Background(), "slack_auth_test", nil)
-	if !res.IsError || !strings.Contains(res.Data, "no Slack sign-in") {
+	if !res.IsError || !strings.Contains(res.Data, "not connected") {
 		t.Fatalf("got %+v", res)
 	}
 }

@@ -6,7 +6,7 @@ var tools = []mcp.ToolDefinition{
 	// --- Conversations ---
 	{
 		Name:        mcp.ToolName("slack_list_conversations"),
-		Description: "Start here to discover channels. List channels and DMs in the workspace. Filter by type (public_channel, private_channel, im, mpim). OAuth tokens need channels:read, groups:read, im:read, or mpim:read for the requested types. Returns channel IDs needed by most other Slack tools.",
+		Description: "Start here to discover channels. List channels and DMs in the workspace. Filter by type (public_channel, private_channel, im, mpim). Returns channel IDs needed by most other Slack tools.",
 		Parameters: map[string]string{
 			"types":            "Comma-separated types: public_channel, private_channel, im, mpim (default: public_channel,private_channel)",
 			"limit":            "Max results per page (default 100, max 1000)",
@@ -24,7 +24,7 @@ var tools = []mcp.ToolDefinition{
 	},
 	{
 		Name:        mcp.ToolName("slack_conversations_history"),
-		Description: "Start here to read channel messages. Returns messages in reverse chronological order. Bot and app posts (alerts from dbt Cloud, Sentry, Datadog) include bot_id, username, subtype, and attachments (title, text), since their text is often empty. Requires channel ID (C...), not channel name. Use list_conversations to find IDs. OAuth tokens need channels:history, groups:history, im:history, or mpim:history for the channel type; browser sessions need a valid d cookie.",
+		Description: "Start here to read channel messages. Returns messages in reverse chronological order. Bot and app posts (alerts from dbt Cloud, Sentry, Datadog) include bot_id, username, subtype, and attachments (title, text), since their text is often empty. Requires channel ID (C...), not channel name. Use list_conversations to find IDs.",
 		Parameters: map[string]string{
 			"channel_id": "Channel or DM ID",
 			"limit":      "Number of messages to fetch (default 50, max 100)",
@@ -247,7 +247,7 @@ var tools = []mcp.ToolDefinition{
 	},
 	{
 		Name:        mcp.ToolName("slack_lookup_user_by_email"),
-		Description: "Find a Slack user by their email address (Slack users.lookupByEmail). Returns the user's Slack ID plus a ready-to-use `mention` string (`<@U…>`) for tagging them in a message. Use this to map an internal/admin user's email to a Slack mention without paging the whole workspace. Requires the bot token to have the `users:read.email` scope. Returns an error if no user with that email exists in the workspace.",
+		Description: "Find a Slack user by their email address (Slack users.lookupByEmail). Returns the user's Slack ID plus a ready-to-use `mention` string (`<@U…>`) for tagging them in a message. Use this to map an internal/admin user's email to a Slack mention without paging the whole workspace. Returns an error if no user with that email exists in the workspace.",
 		Parameters: map[string]string{
 			"email": "The user's email address to look up",
 		},
@@ -281,7 +281,7 @@ var tools = []mcp.ToolDefinition{
 	// --- Extras ---
 	{
 		Name:        mcp.ToolName("slack_auth_test"),
-		Description: "Test authentication and get current user/workspace info. Use to verify credentials and find your own user ID.",
+		Description: "Get the signed-in user and workspace. Use to find your own user ID.",
 		Parameters:  map[string]string{},
 	},
 	{

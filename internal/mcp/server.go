@@ -21,9 +21,10 @@ type ToolRunner interface {
 // Server is a minimal MCP server over newline-delimited JSON-RPC 2.0 (the
 // stdio transport). It supports initialize, ping, tools/list and tools/call.
 type Server struct {
-	Name    string
-	Version string
-	Runner  ToolRunner
+	Name         string
+	Version      string
+	Instructions string // sent to the client on initialize, if set
+	Runner       ToolRunner
 }
 
 const latestProtocol = "2025-06-18"
@@ -107,11 +108,15 @@ func (s *Server) handle(ctx context.Context, req request) response {
 		if supportedProtocols[p.ProtocolVersion] {
 			version = p.ProtocolVersion
 		}
-		resp.Result = map[string]any{
+		result := map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": s.Name, "version": s.Version},
 		}
+		if s.Instructions != "" {
+			result["instructions"] = s.Instructions
+		}
+		resp.Result = result
 	case "ping":
 		resp.Result = map[string]any{}
 	case "tools/list":
